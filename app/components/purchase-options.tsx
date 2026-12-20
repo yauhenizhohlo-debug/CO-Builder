@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   buildPaymentSchedule,
   ESCROW_CONTROL_DATE,
-  getFirstPeriodPaymentDates,
+  getInstallmentDates,
 } from "../lib/build-payment-schedule";
 import { calculateDiscount } from "../lib/calculate-discount";
 import type { DiscountMode } from "../lib/calculate-discount";
@@ -66,7 +66,7 @@ const todayIso = () => {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 };
 
-function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
+function InstallmentOptions() {
   const room = useSelectedRoom();
   const { setProposalData } = useProposalContext();
   const [planId, setPlanId] = useState<PlanId>("15");
@@ -98,8 +98,8 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
       : { mode: "percent" as const, value: Number(discountOption) },
     [discountOption, customDiscount.discountAmount],
   );
-  const firstPeriodPaymentDates = useMemo(
-    () => getFirstPeriodPaymentDates(transactionDate),
+  const { firstPeriodPaymentDates, secondPeriodPaymentDates, controlDate, finalDate } = useMemo(
+    () => getInstallmentDates(transactionDate),
     [transactionDate],
   );
 
@@ -111,6 +111,7 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
         monthlyPayment,
         discount,
         firstPeriodPaymentCount: firstPeriodPaymentDates.length,
+        secondPeriodPaymentCount: secondPeriodPaymentDates.length,
       }),
     [
       room.price,
@@ -118,6 +119,7 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
       monthlyPayment,
       discount,
       firstPeriodPaymentDates.length,
+      secondPeriodPaymentDates.length,
     ],
   );
 
@@ -135,17 +137,17 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
   const customScheduleValidation = balancedCustomSchedule.validation;
   const schedule = scheduleMode === "custom" ? customScheduleValidation.schedule : standardSchedule;
 
-  const standardErrors = useMemo(() => strictSchedule ? scheduleTotalErrors(standardSchedule, result.discountedPrice) : [], [strictSchedule, standardSchedule, result.discountedPrice]);
+  const standardErrors = useMemo(() => scheduleTotalErrors(standardSchedule, result.discountedPrice), [standardSchedule, result.discountedPrice]);
   const scheduleErrors = scheduleMode === "custom" ? customScheduleValidation.errors : standardErrors;
 
   const summary = [
     ["Скидка", `${formatPercent(result.discountPercent)}% · ${formatCurrency(result.discountAmount)}`],
     ["Стоимость после скидки", formatCurrency(result.discountedPrice)],
     ["ПВ", formatCurrency(result.initialPayment)],
-    ["Платежей до 30.06.2027", `${result.firstPeriodPaymentCount}`],
+    [`Платежей до ${formatDate(controlDate)}`, `${result.firstPeriodPaymentCount}`],
     ["Сумма до довноса", formatCurrency(result.paymentsBeforeTopUp)],
     ["Довнос до 50%", formatCurrency(result.topUpPayment)],
-    ["11 платежей второго периода", formatCurrency(result.secondPeriodPayments)],
+    [`${result.secondPeriodPaymentCount} платежей второго периода`, formatCurrency(result.secondPeriodPayments)],
     ["Финальный остаток", formatCurrency(result.finalPayment)],
   ];
 
@@ -376,7 +378,8 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
         {scheduleMode === "standard" ? (
           <>
             <p className="mt-2 text-xs leading-5 text-stone-500">
-              Контрольная дата escrow — {formatDate(ESCROW_CONTROL_DATE)}
+              50% на эскроу — до {formatDate(ESCROW_CONTROL_DATE)}. Рассрочка на 24 месяца до {formatDate(finalDate)}.
+              {transactionDate > ESCROW_CONTROL_DATE && " Сделка после отсечки: 50% в день сделки."}
             </p>
             <dl className="mt-6 grid grid-cols-2 gap-2">
               {summary.map(([label, value], index) => (
@@ -466,7 +469,7 @@ function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
   );
 }
 
-export function PurchaseOptions({ strictSchedule = false }: { strictSchedule?: boolean } = {}) {
+export function PurchaseOptions(_props: { strictSchedule?: boolean } = {}) {
   const [financingType, setFinancingType] = useState<"installment" | "mortgage">("installment");
 
   return (
@@ -491,7 +494,8 @@ export function PurchaseOptions({ strictSchedule = false }: { strictSchedule?: b
         </div>
       </section>
 
-      {financingType === "installment" ? <InstallmentOptions strictSchedule={strictSchedule} /> : <MortgageOptions />}
+      {financingType === "installment" ? <InstallmentOptions /> : <MortgageOptions />}
     </>
   );
 }
+
