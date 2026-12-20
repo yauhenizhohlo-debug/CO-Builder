@@ -7,6 +7,7 @@ import { getRenderSetById } from "../data/render-sets";
 import type { Room } from "../data/rooms";
 import { useRoomCatalog } from "./selected-room-context";
 import { PriceEditor } from "./price-editor";
+import { useProposalContext } from "./proposal-context";
 
 const currency = new Intl.NumberFormat("ru-RU", {
   style: "currency",
@@ -15,10 +16,13 @@ const currency = new Intl.NumberFormat("ru-RU", {
 });
 
 const formatCurrency = (value: number) => currency.format(value);
-export function RoomSelector() {
+export function RoomSelector({ readOnlyPrice = false }: { readOnlyPrice?: boolean } = {}) {
   const { rooms, selectedRoom, selectRoom, updateRoom } = useRoomCatalog();
+  const { proposalData } = useProposalContext();
+  const blocked = readOnlyPrice && (!proposalData || proposalData.room.roomNumber !== selectedRoom.roomNumber
+    || (proposalData.financingType === "installment" ? (proposalData.scheduleValidationErrors?.length ?? 0) > 0 : !proposalData.mortgage.isBalanced));
   const floors = useMemo(() => [...new Set(rooms.map((room) => room.floor))].sort((a, b) => a - b), [rooms]);
-  const [selectedFloor, setSelectedFloor] = useState(7);
+  const [selectedFloor, setSelectedFloor] = useState(selectedRoom.floor);
   const availableRooms = useMemo(
     () => rooms.filter((room) => room.floor === selectedFloor),
     [selectedFloor],
@@ -168,9 +172,9 @@ export function RoomSelector() {
                 <p className="mt-3 text-sm font-medium text-stone-100">{formatCurrency(room.price)}</p>
                 </button>
                 <div className="mt-4 grid gap-1.5 border-t border-white/10 pt-3 text-[10px] sm:grid-cols-3">
-                  <button type="button" onClick={() => createFullProposal(room.roomNumber)} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-300 hover:border-amber-200/50">Создать КП</button>
-                  <button type="button" onClick={() => createOnePage(room.roomNumber)} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-300 hover:border-amber-200/50">Создать One Page</button>
-                  <button type="button" onClick={() => { selectRoom(room.roomNumber); setEditorRoom(room); }} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-500 hover:border-white/30 hover:text-stone-300">Изменить цену</button>
+                  <button type="button" disabled={blocked} onClick={() => createFullProposal(room.roomNumber)} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-300 hover:border-amber-200/50 disabled:opacity-40">Создать КП</button>
+                  <button type="button" disabled={blocked} onClick={() => createOnePage(room.roomNumber)} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-300 hover:border-amber-200/50 disabled:opacity-40">Создать One Page</button>
+                  {!readOnlyPrice && <button type="button" onClick={() => { selectRoom(room.roomNumber); setEditorRoom(room); }} className="min-h-10 rounded-lg border border-white/10 px-2 text-stone-500 hover:border-white/30 hover:text-stone-300">Изменить цену</button>}
                 </div>
               </div>
             );
@@ -387,7 +391,7 @@ export function RoomSelector() {
           </div>
         </div>
       )}
-      {editorRoom && <PriceEditor room={editorRoom} open onClose={() => setEditorRoom(null)} onSaved={(updated) => { updateRoom(updated); setEditorRoom(null); }} />}
+      {!readOnlyPrice && editorRoom && <PriceEditor room={editorRoom} open onClose={() => setEditorRoom(null)} onSaved={(updated) => { updateRoom(updated); setEditorRoom(null); }} />}
     </section>
   );
 }
