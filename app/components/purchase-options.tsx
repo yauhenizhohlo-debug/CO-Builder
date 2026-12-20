@@ -20,6 +20,7 @@ import { CustomPaymentScheduleEditor } from "./custom-payment-schedule-editor";
 import { useSelectedRoom } from "./selected-room-context";
 import { useProposalContext } from "./proposal-context";
 import { MortgageOptions } from "./mortgage-options";
+import { scheduleTotalErrors } from "../lib/media-inventory";
 
 type PlanId = "15" | "20" | "25" | "50" | "custom";
 type DiscountOption = "0" | "1" | "2" | "3" | "custom";
@@ -65,7 +66,7 @@ const todayIso = () => {
   return new Date(now.getTime() - offset).toISOString().slice(0, 10);
 };
 
-function InstallmentOptions() {
+function InstallmentOptions({ strictSchedule }: { strictSchedule: boolean }) {
   const room = useSelectedRoom();
   const { setProposalData } = useProposalContext();
   const [planId, setPlanId] = useState<PlanId>("15");
@@ -134,6 +135,9 @@ function InstallmentOptions() {
   const customScheduleValidation = balancedCustomSchedule.validation;
   const schedule = scheduleMode === "custom" ? customScheduleValidation.schedule : standardSchedule;
 
+  const standardErrors = useMemo(() => strictSchedule ? scheduleTotalErrors(standardSchedule, result.discountedPrice) : [], [strictSchedule, standardSchedule, result.discountedPrice]);
+  const scheduleErrors = scheduleMode === "custom" ? customScheduleValidation.errors : standardErrors;
+
   const summary = [
     ["Скидка", `${formatPercent(result.discountPercent)}% · ${formatCurrency(result.discountAmount)}`],
     ["Стоимость после скидки", formatCurrency(result.discountedPrice)],
@@ -155,9 +159,9 @@ function InstallmentOptions() {
       scheduleMode,
       scheduleBalanceMode: scheduleMode === "custom" ? customBalanceMode : undefined,
       scheduleBalancerId: scheduleMode === "custom" ? balancedCustomSchedule.balancerId : undefined,
-      scheduleValidationErrors: scheduleMode === "custom" ? customScheduleValidation.errors : [],
+      scheduleValidationErrors: scheduleErrors,
     });
-  }, [room, result, schedule, standardSchedule, scheduleMode, customBalanceMode, balancedCustomSchedule.balancerId, customScheduleValidation.errors, setProposalData]);
+  }, [room, result, schedule, standardSchedule, scheduleMode, customBalanceMode, balancedCustomSchedule.balancerId, scheduleErrors, setProposalData]);
 
   const chooseScheduleMode = (mode: "standard" | "custom") => {
     setScheduleMode(mode);
@@ -419,6 +423,7 @@ function InstallmentOptions() {
           )}
         </div>
 
+        {scheduleMode === "standard" && standardErrors.length > 0 && <p role="alert" className="mt-4 rounded-lg border border-red-300/40 p-3 text-sm text-red-200">{standardErrors.join(" ")}</p>}
         <div className="mt-7 overflow-hidden rounded-xl border border-white/10">
           <div className="grid grid-cols-[78px_1fr] gap-3 border-b border-white/10 bg-stone-950/35 px-3 py-2.5 text-[9px] uppercase tracking-[0.12em] text-stone-600">
             <span>Дата</span>
@@ -461,7 +466,7 @@ function InstallmentOptions() {
   );
 }
 
-export function PurchaseOptions() {
+export function PurchaseOptions({ strictSchedule = false }: { strictSchedule?: boolean } = {}) {
   const [financingType, setFinancingType] = useState<"installment" | "mortgage">("installment");
 
   return (
@@ -486,7 +491,7 @@ export function PurchaseOptions() {
         </div>
       </section>
 
-      {financingType === "installment" ? <InstallmentOptions /> : <MortgageOptions />}
+      {financingType === "installment" ? <InstallmentOptions strictSchedule={strictSchedule} /> : <MortgageOptions />}
     </>
   );
 }

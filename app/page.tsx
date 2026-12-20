@@ -6,13 +6,26 @@ import { ProposalPreview } from "./components/proposal-preview";
 import { ImportedInventoryContext } from "./components/imported-inventory-context";
 import { getCatalogRooms } from "./lib/price-overrides";
 import { OnePageGenerator } from "./components/one-page-generator";
+import { getMediaRoom, MEDIA_INVENTORY_ORIGIN, type MediaRoom } from "./lib/media-inventory";
 
-export default async function Home({searchParams}:{searchParams:Promise<{context?:string}>}) {
-  const contextId=(await searchParams).context;
-  if(contextId)return <ImportedInventoryContext contextId={contextId}/>;
-  const catalogRooms = await getCatalogRooms();
+export default async function Home({searchParams}:{searchParams:Promise<{context?:string; mediaUnit?:string; mediaBuilding?:string}>}) {
+  const query = await searchParams;
+  if(query.context)return <ImportedInventoryContext contextId={query.context}/>;
+  let media: MediaRoom | null = null;
+  if (query.mediaUnit !== undefined || query.mediaBuilding !== undefined) {
+    try {
+      media = await getMediaRoom(query.mediaBuilding ?? "", query.mediaUnit ?? "");
+    } catch (error) {
+      return <main className="min-h-screen bg-stone-950 p-8 text-stone-100">
+        <h1 className="font-serif text-3xl">Не удалось загрузить номер</h1>
+        <p className="mt-4">{error instanceof Error ? error.message : "Шахматка временно недоступна"}</p>
+        <a className="mt-6 inline-block text-amber-100" href={MEDIA_INVENTORY_ORIGIN + "/inventory"}>Вернуться к актуальной шахматке</a>
+      </main>;
+    }
+  }
+  const catalogRooms = media ? [media.room] : await getCatalogRooms();
   return (
-    <SelectedRoomProvider initialRooms={catalogRooms}>
+    <SelectedRoomProvider key={media ? "media:" + media.room.roomNumber + ":" + media.revision : "legacy"} initialRooms={catalogRooms}>
       <ProposalProvider>
         <main className="min-h-screen bg-stone-950 text-stone-100">
       <header className="border-b border-white/10 px-5 py-5 lg:px-10">
@@ -46,6 +59,10 @@ export default async function Home({searchParams}:{searchParams:Promise<{context
           </p>
         </div>
 
+        {media && <div className="mb-6 rounded-xl border border-emerald-300/30 p-4 text-sm text-emerald-100">
+          <p>Номер №{media.room.roomNumber} · корпус 1 · цена и площадь получены из актуальной шахматки при открытии. Для обновления данных вернитесь к шахматке и выберите номер снова.</p>
+          <a className="mt-2 inline-block underline" href={MEDIA_INVENTORY_ORIGIN + "/inventory"}>Вернуться в шахматку</a>
+        </div>}
         <nav aria-label="Этапы подготовки предложения" className="mb-7 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-white/10 bg-white/10 lg:grid-cols-4">
           {[
             ["01", "Выбор номера", "active"],
@@ -61,10 +78,10 @@ export default async function Home({searchParams}:{searchParams:Promise<{context
         </nav>
 
         <div className="grid gap-5 xl:grid-cols-[0.85fr_1.45fr_0.9fr]">
-          <RoomSelector />
+          <RoomSelector readOnlyPrice={Boolean(media)} />
 
           <aside className="space-y-5">
-            <PurchaseOptions />
+            <PurchaseOptions strictSchedule={Boolean(media)} />
 
             <ProposalPreview />
             <OnePageGenerator />
