@@ -288,9 +288,9 @@ export function ProposalPreview({
                   {[
                     ["01", "Первоначальный взнос", formatCurrency(installment.initialPayment), `${installment.initialPaymentPercent}% от стоимости`],
                     ["02", "До контрольной даты", `${installment.firstPeriodPaymentCount} × ${formatCurrency(installment.monthlyPayment)}`, `Всего ${formatCurrency(installment.paymentsBeforeTopUp)}`],
-                    ["03", "Довнос до 50%", formatCurrency(installment.topUpPayment), "30.06.2027"],
+                    ["03", "Довнос до 50%", formatCurrency(installment.topUpPayment), formatDate(schedule.find(payment => payment.type === "top-up")?.date ?? "")],
                     ["04", "Второй период", `${installment.secondPeriodPaymentCount} × ${formatCurrency(installment.monthlyPayment)}`, `Всего ${formatCurrency(installment.secondPeriodPayments)}`],
-                    ["05", "Финальный платёж", formatCurrency(installment.finalPayment), "Завершение расчётов"],
+                    ["05", "Финальный платёж", formatCurrency(installment.finalPayment), formatDate(schedule.find(payment => payment.type === "final")?.date ?? "")],
                   ].map(([step, label, value, note], index) => (
                     <div key={label} className={`min-h-[98px] border p-2.5 ${index === 0 || index === 2 || index === 4 ? "border-[#b59463] bg-[#e9dfcf]" : "border-[#d8d0c4] bg-[#faf8f4]"}`}>
                       <p className="text-[8px] tracking-[0.2em] text-[#9a7747]">{step}</p>
@@ -462,3 +462,4 @@ export function ProposalPreview({
     </>
   );
 }
+

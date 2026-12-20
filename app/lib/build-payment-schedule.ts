@@ -11,9 +11,9 @@ export type PaymentScheduleItem = {
   cumulativeAmount: number;
 };
 
-const SECOND_PERIOD_PAYMENT_COUNT = 11;
+export const INSTALLMENT_TERM_MONTHS = 24;
 
-function addMonthsIso(dateString: string, months: number) {
+export function addMonthsIso(dateString: string, months: number) {
   const source = new Date(`${dateString}T00:00:00Z`);
   const targetYear = source.getUTCFullYear();
   const targetMonth = source.getUTCMonth() + months;
@@ -26,16 +26,23 @@ function addMonthsIso(dateString: string, months: number) {
     .slice(0, 10);
 }
 
+export function getInstallmentDates(transactionDate: string) {
+  const finalDate = addMonthsIso(transactionDate, INSTALLMENT_TERM_MONTHS);
+  // A new deal after the deadline must reach 50% on signing, never backdate a payment.
+  const controlDate = transactionDate > ESCROW_CONTROL_DATE
+    ? transactionDate
+    : finalDate < ESCROW_CONTROL_DATE ? finalDate : ESCROW_CONTROL_DATE;
+  const regularDates = Array.from({ length: INSTALLMENT_TERM_MONTHS - 1 },
+    (_, index) => addMonthsIso(transactionDate, index + 1));
+  return {
+    controlDate, finalDate,
+    firstPeriodPaymentDates: regularDates.filter(date => date <= controlDate),
+    secondPeriodPaymentDates: regularDates.filter(date => date > controlDate),
+  };
+}
+
 export function getFirstPeriodPaymentDates(transactionDate: string) {
-  const dates: string[] = [];
-
-  for (let month = 1; month <= 120; month += 1) {
-    const paymentDate = addMonthsIso(transactionDate, month);
-    if (paymentDate > ESCROW_CONTROL_DATE) break;
-    dates.push(paymentDate);
-  }
-
-  return dates;
+  return getInstallmentDates(transactionDate).firstPeriodPaymentDates;
 }
 
 export function buildPaymentSchedule(
@@ -43,6 +50,7 @@ export function buildPaymentSchedule(
   installment: InstallmentResult,
   firstPeriodPaymentDates: string[],
 ): PaymentScheduleItem[] {
+  const { controlDate, finalDate, secondPeriodPaymentDates } = getInstallmentDates(transactionDate);
   let cumulativeAmount = 0;
   const schedule: PaymentScheduleItem[] = [];
 
@@ -53,7 +61,7 @@ export function buildPaymentSchedule(
     label: string,
     amount: number,
   ) => {
-    cumulativeAmount += amount;
+    cumulativeAmount = Math.round((cumulativeAmount + amount) * 100) / 100;
     schedule.push({ id, date, type, label, amount, cumulativeAmount });
   };
 
@@ -77,25 +85,25 @@ export function buildPaymentSchedule(
 
   addPayment(
     "top-up",
-    ESCROW_CONTROL_DATE,
+    controlDate,
     "top-up",
-    "Контрольный довнос до 50%",
+    transactionDate > ESCROW_CONTROL_DATE ? "Довнос до 50% при сделке" : "Контрольный довнос до 50%",
     installment.topUpPayment,
   );
 
-  for (let index = 0; index < SECOND_PERIOD_PAYMENT_COUNT; index += 1) {
+  secondPeriodPaymentDates.forEach((paymentDate, index) => {
     addPayment(
       `second-${index + 1}`,
-      addMonthsIso(ESCROW_CONTROL_DATE, index + 1),
+      paymentDate,
       "regular-second",
-      `Регулярный платёж второго периода ${index + 1}/11`,
+      `Регулярный платёж второго периода ${index + 1}/${secondPeriodPaymentDates.length}`,
       installment.monthlyPayment,
     );
-  }
+  });
 
   addPayment(
     "final",
-    addMonthsIso(ESCROW_CONTROL_DATE, SECOND_PERIOD_PAYMENT_COUNT + 1),
+    finalDate,
     "final",
     "Финальный платёж",
     installment.finalPayment,
@@ -103,3 +111,4 @@ export function buildPaymentSchedule(
 
   return schedule;
 }
+

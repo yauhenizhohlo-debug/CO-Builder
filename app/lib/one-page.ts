@@ -1,5 +1,5 @@
 import { calculateDiscount, type DiscountInput } from "./calculate-discount.ts";
-import { calculateInstallment } from "./calculate-installment.ts";
+import { installmentBalances } from "./calculate-installment.ts";
 import type { PaymentScheduleItem } from "./build-payment-schedule.ts";
 import type { Room } from "../data/rooms.ts";
 import { balanceCustomSchedule, getDefaultBalancerId, type ScheduleBalanceMode } from "./custom-payment-schedule.ts";
@@ -109,17 +109,13 @@ export function synchronizeCalculatedSchedule(
   dealPrice: number,
   initialPayment: number,
 ): OnePagePayment[] {
-  const firstPeriod = schedule.filter((payment) => payment.type === "regular-first");
-  const regularPayment = firstPeriod[0]?.amount
-    ?? schedule.find((payment) => payment.type === "regular-second")?.amount
-    ?? 0;
-  const installment = calculateInstallment({
-    price: dealPrice,
-    initialPaymentPercent: dealPrice > 0 ? initialPayment / dealPrice * 100 : 0,
-    monthlyPayment: regularPayment,
-    discount: { mode: "percent", value: 0 },
-    firstPeriodPaymentCount: firstPeriod.length,
-  });
+  const sum = (type: PaymentScheduleItem["type"]) => schedule
+    .filter(payment => payment.type === type)
+    .reduce((total, payment) => total + Math.round(payment.amount * 100), 0) / 100;
+  const installment = installmentBalances(
+    dealPrice, initialPayment, sum("regular-first"), sum("regular-second"),
+    schedule.some(payment => payment.type === "top-up"),
+  );
 
   return schedule.map(({ id, date, label, amount, type }) => ({
     id,
@@ -140,7 +136,9 @@ export function calculateOnePage(draft: OnePageDraft): OnePageCalculation {
   const errors: string[] = [];
   const offerPrice = draft.individualPrice === null ? draft.basePrice : draft.individualPrice;
   if (!Number.isFinite(offerPrice) || offerPrice <= 0) errors.push("Цена предложения должна быть больше нуля");
-  const discount = calculateDiscount(offerPrice, draft.discount);
+  const rawDiscount = calculateDiscount(offerPrice, draft.discount);
+  const discountedPrice = Math.round(rawDiscount.discountedPrice * 100) / 100;
+  const discount = { ...rawDiscount, discountedPrice, discountAmount: Math.round((offerPrice - discountedPrice) * 100) / 100 };
   const rawStandardInitial = draft.initialPaymentMode === "percent"
     ? discount.discountedPrice * Math.min(100, Math.max(0, draft.initialPaymentValue)) / 100
     : Math.min(discount.discountedPrice, Math.max(0, draft.initialPaymentValue));
@@ -244,3 +242,4 @@ function balancedBalancerId(draft: OnePageDraft) {
     ? draft.customScheduleBalancerId ?? null
     : getDefaultBalancerId(payments);
 }
+

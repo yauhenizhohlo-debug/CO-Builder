@@ -6,6 +6,7 @@ import { hasSpecialistContacts, normalizeSpecialistContacts, specialistContactsE
 
 const money = new Intl.NumberFormat("ru-RU", { style: "currency", currency: "RUB", maximumFractionDigits: 0 });
 const percent = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 2 });
+const dateLabel = (iso: string) => iso.split("-").reverse().join(".");
 
 const themeTokens: Record<OnePageTemplate, { surface: string; panel: string; accent: string; line: string; muted: string; ink: string }> = {
   ivory: { surface: "#f2efe7", panel: "#fbfaf6", accent: "#8f6b3c", line: "#d5cfc1", muted: "#716c62", ink: "#1b1b18" },
@@ -44,8 +45,8 @@ function paymentSummary(calculation: OnePageCalculation) {
     regularCount: uniform ? regular.length : 0,
     isIndividual: !uniform && remaining.length > 0,
     isFullPayment,
-    hasTopUp: Boolean(topUp),
-    hasFinal: Boolean(final),
+    topUp,
+    final,
   };
 }
 
@@ -119,7 +120,10 @@ export const OnePageDocument = forwardRef<HTMLDivElement, { draft: OnePageDraft;
               <div className="border-t pt-3" style={{ borderColor: tokens.line }}><p className="text-[.78em] uppercase tracking-[.12em]" style={{ color: tokens.muted }}>{summary.isIndividual ? "График платежей" : `${summary.regularCount} регулярных платежей`}</p><p className="mt-1 text-[1.65em] font-semibold">{summary.isIndividual ? "Индивидуальный график" : money.format(summary.regularAmount ?? 0)}</p></div>
             </div>
           )}
-          {!summary.isFullPayment && (summary.hasTopUp || summary.hasFinal) ? <p className="mt-4 border-t pt-3 text-[.82em] leading-5" style={{ borderColor: tokens.line, color: tokens.muted }}>{summary.hasTopUp ? "Предусмотрен контрольный довнос. " : ""}{summary.hasFinal ? "Предусмотрен финальный платёж." : ""}</p> : null}
+          {!summary.isFullPayment && (summary.topUp || summary.final) ? <div className="mt-3 border-t pt-2 text-[.82em] leading-5" style={{ borderColor: tokens.line, color: tokens.muted }}>
+            {summary.topUp && summary.topUp.amount > 0 ? <p>Довнос {dateLabel(summary.topUp.date)} · {money.format(summary.topUp.amount)}</p> : null}
+            {summary.final ? <p>Финальный платёж {dateLabel(summary.final.date)} · {money.format(summary.final.amount)}</p> : null}
+          </div> : null}
           {draft.paymentMode === "custom" ? <p className="mt-3 text-[.72em] leading-4" style={{ color: tokens.muted }}>Свободный график требует отдельного согласования и не является автоматически утверждёнными условиями девелопера.</p> : null}
           {draft.specialConditions ? <p className="mt-3 line-clamp-2 text-[.78em] leading-4" style={{ color: tokens.muted }}>{draft.specialConditions}</p> : null}
         </section>
@@ -133,3 +137,4 @@ export const OnePageDocument = forwardRef<HTMLDivElement, { draft: OnePageDraft;
     </div>
   );
 });
+
